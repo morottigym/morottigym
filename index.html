@@ -744,9 +744,9 @@ header h1,.section-title{color:#f5f5f5}
     <div class="status">Dados conectados ao sistema online da Morotti Gym.</div>
     <form id="form-aluno" onsubmit="cadastrarAluno(event)">
         <div class="form-grupo"><label for="aluno-nome">Nome completo</label><input id="aluno-nome" required></div>
-        <div class="form-grupo"><label for="aluno-telefone">Telefone</label><input id="aluno-telefone"></div>
+        <div class="form-grupo"><label for="aluno-telefone">Telefone</label><input id="aluno-telefone" required type="tel"></div>
         <div class="form-grupo"><label for="aluno-email">E-mail</label><input id="aluno-email" type="email" required></div>
-        <div class="form-grupo"><label for="aluno-senha">Senha inicial</label><input id="aluno-senha" type="password" minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" required></div>
+        <div class="form-grupo"><label for="aluno-instagram">Instagram (opcional)</label><input id="aluno-instagram"></div><p class="small">O aluno receberá um e-mail para definir sua senha.</p>
         <button class="btn-acao sucesso" type="submit">💾 Cadastrar aluno</button>
     </form>
     <button class="btn-voltar" onclick="voltarParaMenu()">⬅️ Voltar</button>
@@ -1347,7 +1347,7 @@ function mostrarModoFuncionario() {
 async function identificarUsuario(user) {
     usuarioAtual = user; perfilAtual = null; alunoAtual = null;
     const { data: perfil } = await supabaseClient.from("perfis").select("id,nome,cargo,funcao,ativo").eq("id", user.id).maybeSingle();
-    if (perfil && ["master","professor"].includes(perfil.cargo)) { perfilAtual = perfil; return "funcionario"; }
+    if (perfil && perfil.ativo === true && ["master","professor"].includes(perfil.cargo)) { perfilAtual = perfil; return "funcionario"; }
     const { data: aluno } = await supabaseClient.from("alunos").select("id,nome,telefone,email,observacoes,user_id").eq("user_id", user.id).maybeSingle();
     if (aluno) { alunoAtual = aluno; alunoSelecionadoId = aluno.id; return "aluno"; }
     usuarioAtual = null; return null;
@@ -1991,8 +1991,8 @@ async function salvarExercicioBiblioteca(evento){
         };
 
         let resposta;
-        if(id) resposta=await bibliotecaClient.from("exercicios").update(payload).eq("id",Number(id));
-        else resposta=await bibliotecaClient.from("exercicios").insert(payload);
+        resposta=await supabaseClient.functions.invoke("gerenciar-biblioteca",{body:{acao:id?"editar":"cadastrar",id:Number(id),dados:payload}});
+        if(resposta.data?.erro)throw new Error(resposta.data.erro);
         if(resposta.error)throw resposta.error;
 
         fecharFormExercicioBiblioteca();
@@ -3411,6 +3411,69 @@ const mhAtualizarAlunoAnterior=atualizarTelasAluno;
 atualizarTelasAluno=async function(){await mhAtualizarAlunoAnterior();if(alunoAtual)await atualizarPainelAlunoMorotti()};
 const mhConquistasCheckinAnterior=verificarConquistasDepoisCheckin;
 verificarConquistasDepoisCheckin=async function(){await mhConquistasCheckinAnterior();if(alunoAtual)await atualizarPainelAlunoMorotti()};
+</script>
+
+
+<style>
+#mg-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,720px);z-index:900;background:#141414;border:1px solid #393329;border-radius:20px 20px 0 0;display:flex;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px #0008}#mg-nav.hidden{display:none!important}#mg-nav button{flex:1;background:none;border:0;color:#ddd;font-size:11px;padding:6px 1px;display:grid;justify-items:center;gap:4px}#mg-nav button.active{color:#e9bc58}#mg-nav svg{width:23px;height:23px}body.mg-logged{padding-bottom:100px}.mg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mg-card{background:#191919;border:1px solid #3a3428;border-radius:16px;padding:15px;margin:8px 0;color:#eee}.mg-card h3{color:#e9bc58;margin:0 0 8px}.mg-card p{white-space:pre-wrap;overflow-wrap:anywhere}.mg-card button,.mg-action{background:#29251d;color:#f5d58b;border:1px solid #66522d;border-radius:10px;padding:10px;margin:4px 2px;cursor:pointer}.mg-card input,.mg-card textarea,.mg-card select{width:100%;margin:5px 0 10px}.mg-kpi{font-size:26px;font-weight:800;color:#f5d58b}.mg-muted{color:#aaa;font-size:12px}.mg-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.mg-head h2{margin:0;color:#f5d58b}.mg-card button:disabled{opacity:.5} .mg-card label{display:block} 
+</style>
+<main id="tela-mg2" class="hidden"><div class="mg-head"><h2 id="mg-title"></h2><button class="mg-action" onclick="voltarParaMenu()">Voltar</button></div><div id="mg-content"></div></main>
+<nav id="mg-nav" class="hidden" aria-label="Navegação principal"></nav>
+<script>
+const mgEl=id=>document.getElementById(id);
+const mgStaff=()=>!!(perfilAtual?.ativo && ['master','professor'].includes(perfilAtual.cargo));
+const mgIcons={home:'<path d="m3 10 9-7 9 7v10H3z"/>',train:'<path d="M3 9v6m4-9v12m10-12v12m4-9v6M7 12h10"/>',check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',chart:'<path d="M4 20V10m8 10V4m8 16v-7"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',users:'<circle cx="9" cy="7" r="3"/><path d="M2 20v-3a7 7 0 0 1 14 0v3M17 4a3 3 0 0 1 0 6m1 4a5 5 0 0 1 4 5"/>',chat:'<path d="M3 4h18v13H9l-6 4z"/>'};
+function mgNav(){const n=mgEl('mg-nav'),logged=!!(alunoAtual||mgStaff());n.classList.toggle('hidden',!logged);document.body.classList.toggle('mg-logged',logged);if(!logged)return;const items=mgStaff()?[['Gestão','home',"mgOpen('gestao')"],['Alunos','users',"abrirTela('tela-alunos')"],['Treinos','train',"mgOpen('treinos')"],['Atender','chat',"mgOpen('atendimento')"],['Mais','more',"mgOpen('mais')"]]:[['Início','home','voltarParaMenu()'],['Treinos','train',"mgOpen('treinos')"],['Check-in','check','voltarParaMenu();fazerCheckin()'],['Evolução','chart',"mgOpen('evolucao')"],['Mais','more',"mgOpen('mais')"]];n.innerHTML=items.map(([t,i,a])=>`<button onclick="${a}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${mgIcons[i]}</svg>${t}</button>`).join('');}
+const mgHomeOld=atualizarHomeApp;atualizarHomeApp=function(){mgHomeOld();mgNav()};
+const mgIdentify=identificarUsuario;identificarUsuario=async function(u){const tipo=await mgIdentify(u);if(tipo==='aluno'){await supabaseClient.rpc('morotti_registrar_acesso');}mgNav();return tipo};
+async function mgQuery(table,cols='*'){const {data,error}=await supabaseClient.from(table).select(cols);if(error)throw error;return data||[]}
+async function mgRpc(name,args={}){const {data,error}=await supabaseClient.rpc(name,args);if(error)throw error;return data}
+const mgBtn=(t,a)=>`<button class="mg-action" onclick="${a}">${esc(t)}</button>`;
+const mgCard=(t,b)=>`<section class="mg-card"><h3>${esc(t)}</h3>${b}</section>`;
+const mgText=t=>`<p>${esc(String(t??''))}</p>`;
+const mgMoney=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+let mgPage=0;
+async function mgOpen(page){if(!alunoAtual&&!mgStaff())return;const seq=++mgPage;esconderTelas();mgEl('tela-mg2').classList.remove('hidden');window.scrollTo(0,0);const out=mgEl('mg-content');mgEl('mg-title').textContent=({gestao:'Gestão',treinos:'Treinos',evolucao:'Evolução',mais:'Mais',loja:'Loja',atendimento:'Atendimento',comunicados:'Comunicados',enquetes:'Enquetes',achados:'Achados e perdidos',notificacoes:'Notificações',tarefas:'Tarefas',manutencao:'Manutenção',chat:'Mensagens',preferencias:'Preferências',reservas:'Reservas',acompanhamento:'Acompanhamento'})[page]||page;out.textContent='Carregando…';try{let h='';const staff=mgStaff();
+if(page==='gestao'){if(!staff)return;const r=(await mgQuery('morotti_indicadores'))[0]||{};h='<div class="mg-grid">'+[['alunos_cadastrados','Alunos'],['contas_habilitadas','Habilitados'],['checkins_hoje','Check-ins hoje'],['ativos_30_dias','Ativos em 30 dias'],['ausentes_15_dias','Sem check-in há 15 dias'],['sem_acesso_registrado','Sem primeiro acesso'],['atendimentos_abertos','Atendimentos'],['reservas_pendentes','Reservas'],['tarefas_atrasadas','Tarefas atrasadas']].map(([k,t])=>mgCard(t,`<div class="mg-kpi">${esc(String(r[k]??'—'))}</div>`)).join('')+'</div>'+mgBtn('Acompanhar alunos',"mgOpen('acompanhamento')")+mgBtn('Tarefas',"mgOpen('tarefas')")+mgBtn('Manutenção',"mgOpen('manutencao')");}
+if(page==='treinos')h=staff?mgCard('Gestão de treinos',mgBtn('Fichas dos alunos',"abrirTela('tela-editar-treino')")+mgBtn('Biblioteca','abrirBibliotecaExercicios()')+mgBtn('Revisar treinos','abrirRevisaoTreinosAutorais()')+mgBtn('Solicitações','abrirSolicitacoesFuncionario()')):mgCard('Seu treino',mgBtn('Minha ficha',"abrirTela('tela-treino')")+mgBtn('Montar treino','abrirMontadorAluno()')+mgBtn('Solicitar treino','abrirSolicitacoesAluno()')+mgBtn('Cronômetro',"voltarParaMenu();document.getElementById(\'mh-crono-display\').scrollIntoView()"));
+if(page==='evolucao')h=mgCard('Sua evolução',mgBtn('Frequência','abrirFrequenciaMorotti()')+mgBtn('Morotti Champions','abrirCampeonato()')+mgBtn('Ranking','abrirRanking()'));
+if(page==='mais')h=mgCard('Serviços', [['Comunicados','comunicados'],['Loja','loja'],['Enquetes','enquetes'],['Achados e perdidos','achados'],['Atendimento','atendimento'],['Mensagens','chat'],['Notificações','notificacoes'],['Preferências','preferencias'],...(staff?[['Tarefas','tarefas'],['Manutenção','manutencao'],['Reservas','reservas']]:[])].map(([t,p])=>mgBtn(t,`mgOpen('${p}')`)).join(''))+mgCard('Conta',mgBtn('Horários',"abrirTela('tela-horarios')")+(!staff?mgBtn('Perfil',"abrirTela('tela-perfil')"):mgBtn('Painel original','voltarParaMenu()'))+mgBtn('Instalar aplicativo','instalarMorottiGym()')+mgBtn('Sair','sair()'));
+if(page==='loja'){const [ps,vs]=await Promise.all([mgQuery('morotti_produtos'),mgQuery('morotti_produtos_variacoes')]);h=ps.map(p=>mgCard(p.nome,mgText(p.descricao)+mgText(mgMoney(p.preco))+vs.filter(v=>v.produto_id===p.id).map(v=>mgText(`${v.tamanho} • ${v.estoque} disponíveis`)+(!staff&&v.estoque>0?mgBtn('Reservar',`mgReserve(${v.id})`):'')).join(''))).join('');if(staff)h+=mgBtn('Reservas',"mgOpen('reservas')");else{const rs=await mgQuery('morotti_reservas');h+=mgCard('Minhas reservas',rs.map(r=>mgText(`${r.produto_nome} • ${r.tamanho} • ${r.status}`)).join('')||'Nenhuma reserva');}}
+if(page==='reservas'&&staff){h=(await mgQuery('morotti_painel_reservas')).map(r=>mgCard(r.produto_nome,mgText(`${r.aluno_nome} • ${r.tamanho} • ${r.status} • ${mgMoney(r.valor_total)}`)+(r.status==='pendente'?mgBtn('Confirmar',`mgFinish(${r.id},'confirmar')`)+mgBtn('Cancelar',`mgFinish(${r.id},'cancelar')`):''))).join('')}
+if(page==='atendimento'){if(!staff)h=mgCard('Novo atendimento',`<form onsubmit="mgSupport(event)"><label>Categoria<select name="categoria">${['sugestao','reclamacao','elogio','erro_app','problema_aparelho','duvida','outros'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Assunto<input name="assunto" required maxlength="150"></label><label>Descrição<textarea name="descricao" required maxlength="4000"></textarea></label><button>Enviar</button></form>`);const rows=await mgQuery(staff?'morotti_painel_atendimentos':'morotti_atendimentos');h+=rows.map(r=>mgCard(r.assunto,mgText(`${r.aluno_nome||''} ${r.status}`)+mgText(r.descricao)+mgBtn('Abrir',`mgSupportThread(${r.id})`))).join('');}
+if(page==='comunicados'){h=(await mgQuery('morotti_comunicados')).map(r=>mgCard(r.titulo,mgText(r.mensagem)+(!staff?mgBtn('Marcar como lido',`mgRead(${r.id})`):''))).join('');}
+if(page==='enquetes'){const [p,o,v]=await Promise.all(['morotti_enquetes','morotti_enquetes_opcoes','morotti_enquetes_votos'].map(t=>mgQuery(t)));h=p.map(r=>mgCard(r.titulo,mgText(r.descricao)+o.filter(x=>x.enquete_id===r.id).map(x=>!staff&&!v.some(y=>y.enquete_id===r.id)?mgBtn(x.texto,`mgVote(${r.id},${x.id})`):mgText(x.texto)).join(''))).join('');}
+if(page==='achados')h=(await mgQuery('morotti_achados_perdidos')).map(r=>mgCard(r.titulo,mgText(r.descricao)+mgText(r.status))).join('');
+if(page==='notificacoes')h=mgBtn('Marcar todas como lidas','mgReadAll()')+(await mgQuery('morotti_notificacoes')).sort((a,b)=>b.criado_em.localeCompare(a.criado_em)).map(r=>mgCard(r.titulo,mgText(r.mensagem)+mgText(r.lida_em?'Lida':'Nova'))).join('');
+if(page==='tarefas'&&staff)h=(await mgQuery('morotti_painel_tarefas')).map(r=>mgCard(r.titulo,mgText(r.descricao)+mgText(r.status)+(r.status==='pendente'?mgBtn('Iniciar',`mgTask(${r.id},'em_andamento')`):'')+(r.status==='em_andamento'?mgBtn('Concluir',`mgTask(${r.id},'concluida')`):''))).join('');
+if(page==='manutencao')h=(await (staff?mgQuery('morotti_manutencoes'):mgRpc('morotti_aparelhos_indisponiveis'))).map(r=>mgCard(r.aparelho_nome,mgText(r.status)+mgText(r.descricao))).join('');
+if(page==='acompanhamento'&&staff)h=(await mgQuery('morotti_painel_alunos')).map(r=>mgCard(r.nome,mgText(r.situacao)+mgText(`Último check-in: ${r.ultimo_checkin||'Sem registro'}`)+mgBtn(r.app_habilitado?'Desativar':'Reativar',`mgStatus(${r.aluno_id},${!r.app_habilitado})`))).join('');
+if(page==='chat'){const rows=await mgQuery('morotti_conversas');h=rows.map(r=>mgCard(r.assunto||'Conversa com a equipe',mgBtn('Abrir',`mgChat(${r.id})`))).join('');if(!staff){const contatos=await mgRpc('morotti_listar_contatos');h+=contatos.filter(c=>c.funcionario_id).map(c=>mgCard(c.nome,mgText(c.funcao)+mgBtn('Conversar',`mgStartChat('${c.funcionario_id}')`))).join('');}}
+if(page==='preferencias'){const r=(await mgQuery('morotti_preferencias'))[0]||{};h=mgCard('Preferências',`<form onsubmit="mgPrefs(event)">${['chat','treino','loja','comunicados','atendimento','ranking'].map(k=>`<label><input style="width:auto" type="checkbox" name="notificacoes_${k}" ${r['notificacoes_'+k]!==false?'checked':''}> ${k}</label>`).join('')}<button>Salvar</button></form>`);}
+if(seq===mgPage)out.innerHTML=h||'<p class="mg-muted">Nenhum registro disponível.</p>';}catch(e){if(seq===mgPage)out.textContent='Não foi possível carregar: '+e.message;}}
+async function mgRun(fn){try{await fn()}catch(e){alert(e.message||'Operação indisponível')}}
+async function mgReserve(id){if(confirm('Reservar uma unidade?'))await mgRun(async()=>{await mgRpc('morotti_reservar_produto',{p_variacao_id:id,p_quantidade:1});await mgOpen('loja')})}
+async function mgFinish(id,a){if(confirm('Confirmar operação?'))await mgRun(async()=>{await mgRpc('morotti_finalizar_reserva',{p_reserva_id:id,p_acao:a});await mgOpen('reservas')})}
+async function mgSupport(e){e.preventDefault();const f=new FormData(e.target);await mgRun(async()=>{await mgRpc('morotti_abrir_atendimento',{p_categoria:f.get('categoria'),p_assunto:f.get('assunto'),p_descricao:f.get('descricao'),p_versao_app:'2.0.0',p_dispositivo:navigator.userAgent.slice(0,250)});await mgOpen('atendimento')})}
+async function mgSupportThread(id){await mgRun(async()=>{const {data,error}=await supabaseClient.from('morotti_atendimento_respostas').select('*').eq('atendimento_id',id).order('criado_em');if(error)throw error;mgEl('mg-content').innerHTML=mgBtn('Voltar',"mgOpen('atendimento')")+data.map(r=>mgCard('Resposta',mgText(r.mensagem))).join('')+mgCard('Responder',`<form onsubmit="mgReply(event,${id})"><textarea name="msg" required maxlength="4000"></textarea><button>Enviar</button></form>`)+(mgStaff()?mgBtn('Resolver',`mgResolve(${id})`):'')})}
+async function mgReply(e,id){e.preventDefault();await mgRun(async()=>{await mgRpc('morotti_responder_atendimento',{p_id:id,p_mensagem:new FormData(e.target).get('msg')});await mgSupportThread(id)})}
+async function mgResolve(id){await mgRun(async()=>{await mgRpc('morotti_atualizar_atendimento',{p_id:id,p_status:'resolvido',p_prioridade:'normal'});await mgOpen('atendimento')})}
+async function mgRead(id){await mgRun(async()=>{await mgRpc('morotti_ler_comunicado',{p_comunicado_id:id});alert('Leitura registrada')})}
+async function mgVote(id,o){await mgRun(async()=>{await mgRpc('morotti_votar_enquete',{p_enquete_id:id,p_opcao_id:o});await mgOpen('enquetes')})}
+async function mgReadAll(){await mgRun(async()=>{await mgRpc('morotti_ler_todas_notificacoes');await mgOpen('notificacoes')})}
+async function mgTask(id,status){await mgRun(async()=>{const {error}=await supabaseClient.from('morotti_tarefas').update({status}).eq('id',id);if(error)throw error;await mgOpen('tarefas')})}
+async function mgStatus(id,b){if(confirm('Alterar acesso do aluno?'))await mgRun(async()=>{await chamarAdminAluno({operacao:'alterar_status',aluno_id:id,app_habilitado:b});await mgOpen('acompanhamento')})}
+async function mgStartChat(id){await mgRun(async()=>{await mgChat(await mgRpc('morotti_abrir_conversa',{p_funcionario_id:id}))})}
+async function mgChat(id){await mgRun(async()=>{await mgRpc('morotti_ler_conversa',{p_conversa_id:id});const {data,error}=await supabaseClient.from('morotti_mensagens').select('*').eq('conversa_id',id).order('criado_em');if(error)throw error;mgEl('mg-content').innerHTML=mgBtn('Voltar',"mgOpen('chat')")+data.map(r=>mgCard(r.remetente_id===usuarioAtual.id?'Você':'Equipe / aluno',mgText(r.mensagem))).join('')+mgCard('Mensagem',`<form onsubmit="mgSend(event,${id})"><textarea name="msg" required maxlength="4000"></textarea><button>Enviar</button></form>`)+mgBtn('Denunciar conversa',`mgReport(${id})`)})}
+async function mgSend(e,id){e.preventDefault();await mgRun(async()=>{await mgRpc('morotti_enviar_mensagem',{p_conversa_id:id,p_mensagem:new FormData(e.target).get('msg')});await mgChat(id)})}
+async function mgReport(id){const motivo=prompt('Motivo da denúncia');if(motivo)await mgRun(async()=>{const {error}=await supabaseClient.from('morotti_denuncias_chat').insert({conversa_id:id,motivo});if(error)throw error;alert('Denúncia registrada')})}
+async function mgPrefs(e){e.preventDefault();await mgRun(async()=>{const f=new FormData(e.target),p={usuario_id:usuarioAtual.id};for(const k of ['chat','treino','loja','comunicados','atendimento','ranking'])p['notificacoes_'+k]=f.has('notificacoes_'+k);const {error}=await supabaseClient.from('morotti_preferencias').upsert(p);if(error)throw error;alert('Preferências salvas')})}
+cadastrarAluno=async function(e){e.preventDefault();if(!mgStaff())return;const b=e.submitter;b.disabled=true;try{const r=await chamarAdminAluno({operacao:'cadastrar_convite',nome:mgEl('aluno-nome').value,telefone:mgEl('aluno-telefone').value,email:mgEl('aluno-email').value,instagram:mgEl('aluno-instagram').value});alert(r.mensagem);e.target.reset();await abrirTela('tela-alunos')}catch(x){alert(x.message)}finally{b.disabled=false}};
+alterarSenhaAluno=async function(id){if(confirm('Enviar e-mail de recuperação ao aluno?'))await mgRun(async()=>{const r=await chamarAdminAluno({operacao:'recuperar_senha',aluno_id:id});alert(r.mensagem)})};
+excluirAluno=async function(id){await mgStatus(id,false)};
+const mgList=renderizarListaAlunos;renderizarListaAlunos=function(){mgList();const el=mgEl('lista-alunos');if(el){el.querySelectorAll('button').forEach(b=>{if(b.textContent.includes('Alterar senha'))b.textContent='Enviar recuperação';if(b.textContent.includes('Excluir'))b.textContent='Desativar acesso'});}};
+enviarMidiaBiblioteca=async function(arquivo,pasta){if(!arquivo)return null;if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type))throw new Error('Use URL de vídeo; upload de vídeo ainda não está habilitado.');const ext=arquivo.name.split('.').pop().toLowerCase();const {data,error}=await supabaseClient.functions.invoke('gerenciar-biblioteca',{body:{acao:'preparar_upload',extensao:ext}});if(error||!data?.sucesso)throw new Error(data?.erro||error?.message||'Upload indisponível');const r=await bibliotecaClient.storage.from('exercicios').uploadToSignedUrl(data.caminho,data.token,arquivo,{contentType:arquivo.type});if(r.error)throw r.error;return data.url_publica};
+mgNav();
 </script>
 
 </body>
